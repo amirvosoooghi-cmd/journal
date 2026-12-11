@@ -1,125 +1,324 @@
-
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Activity, BarChart3, CalendarDays, ChevronDown, ChevronRight,
-  Filter, Plus, Search, SlidersHorizontal, Target, Trash2, X
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Filter, Pencil, Plus, Search, Settings, SlidersHorizontal, Trash2, X } from 'lucide-react';
 
+type Market = 'FOREX' | 'CRYPTO';
 type Trade = {
-  id: number;
-  tradeDate: string;
-  tag: string | null;
-  symbol: string;
-  session: string | null;
-  move: string | null;
-  position: string;
-  entry: string | null;
-  riskPct: string | null;
-  pnl: string | null;
-  rr: string | null;
-  mfe: string | null;
-  rangeTime: string | null;
-  breakoutType: string | null;
-  rangeQuality: string | null;
-  touches: number | null;
-  emotions: string[] | null;
-  notes: string | null;
+  id: number; market: Market; tradeDate: string; tag: string | null; symbol: string;
+  session: string | null; move: string | null; position: string; entry: string | null;
+  riskPct: string | null; pnl: string | null; rr: string | null; mfe: string | null;
+  rangeTime: string | null; breakoutType: string | null; rangeQuality: string | null;
+  touches: number | null; trendFollowing: string | null; reactionFrom: string | null;
+  emotions: string[] | null; notes: string | null;
 };
 
-const emotions = [
-  '😰 Stress',
-  '🏃 FOMO',
-  '💪 Confidence',
-  '🎯 Plan Discipline',
-  '🛑 Stop-Loss Fear',
-  '😊 Happiness',
-  '🌤️ Hope',
-  '😤 Frustration',
-  '😞 Disappointment',
-  '⏳ Impatience',
-  '🧘 Calm',
-  '⚡ Overconfidence'
-];
-
-const blank = {
-  tradeDate: new Date().toISOString().slice(0, 16),
-  tag: '',
-  symbol: '',
-  session: 'NEW YORK',
-  move: '',
-  position: 'LONG',
-  entry: 'STOP B/S',
-  riskPct: '0.25',
-  pnl: '',
-  rr: '',
-  mfe: '',
-  rangeTime: '',
-  breakoutType: '',
-  rangeQuality: '',
-  touches: '',
-  emotions: [] as string[],
-  notes: ''
+type TradeForm = {
+  market: Market; tradeDate: string; symbol: string; session: string; position: string;
+  rr: string; pnl: string; mfe: string; trendFollowing: string; reactionFrom: string;
+  riskPct: string; tag: string; move: string; entry: string; rangeTime: string;
+  breakoutType: string; rangeQuality: string; touches: string; emotions: string[]; notes: string;
 };
 
-function coinLogoCandidates(symbol: string) {
-  const s = symbol.trim().toLowerCase();
+const emptyForm = (): TradeForm => ({
+  market: 'FOREX', tradeDate: new Date().toISOString().slice(0, 16), symbol: '', session: 'LONDON',
+  position: 'LONG', rr: '', pnl: '', mfe: '', trendFollowing: 'YES', reactionFrom: 'SUPPORT',
+  riskPct: '0.5', tag: '', move: '', entry: '', rangeTime: '', breakoutType: '',
+  rangeQuality: '', touches: '', emotions: [], notes: ''
+});
 
-  return [
-    `https://assets.coincap.io/assets/icons/${s}@2x.png`,
-    `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${s}.png`
+const n = (v: string | number | null | undefined) => Number(v || 0);
+const money = (v: number) => `${v < 0 ? '−' : '+'}$${Math.abs(v).toFixed(2)}`;
+const pct = (wins: number, losses: number) => wins + losses ? `${(wins / (wins + losses) * 100).toFixed(1)}%` : '—';
+const fmtDate = (v: string) => new Date(v).toLocaleString('en-US', { month: 'short', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+const forexFlags: Record<string, string> = {
+  GBPUSD: '🇬🇧 🇺🇸', EURUSD: '🇪🇺 🇺🇸', USDJPY: '🇺🇸 🇯🇵',
+  GBPJPY: '🇬🇧 🇯🇵', EURJPY: '🇪🇺 🇯🇵', AUDUSD: '🇦🇺 🇺🇸',
+  USDCAD: '🇺🇸 🇨🇦', USDCHF: '🇺🇸 🇨🇭', NZDUSD: '🇳🇿 🇺🇸',
+  EURGBP: '🇪🇺 🇬🇧', XAUUSD: '🪙', GOLD: '🪙', XAGUSD: '🥈', SILVER: '🥈'
+};
+
+const cryptoIcons: Record<string, string> = {
+  BTC: '₿', ETH: '◆', SOL: '◎', LINK: '⬡', AVAX: '▲',
+  ONDO: '◈', XRP: '✕', BNB: '◆', DOGE: 'Ð'
+};
+
+function SymbolMark({ symbol, market }: { symbol: string; market: Market }) {
+  const [logoSource, setLogoSource] = useState(0);
+  const clean = symbol.trim().toLowerCase();
+
+  const logoUrls = [
+    `https://assets.coincap.io/assets/icons/${clean}@2x.png`,
+    `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${clean}.png`
   ];
+
+  if (market === 'FOREX') {
+    return <span className="symbol-mark forex-mark">{forexFlags[symbol] || '🌐'}</span>;
+  }
+
+  return (
+    <span className={`symbol-mark crypto-mark ${clean}`}>
+      {logoSource < logoUrls.length ? (
+        <img
+          src={logoUrls[logoSource]}
+          alt={`${symbol} logo`}
+          onError={() => setLogoSource(v => v + 1)}
+        />
+      ) : (
+        cryptoIcons[symbol] || symbol.slice(0, 1)
+      )}
+    </span>
+  );
 }
 
-function classKey(value: string | null | undefined) {
-  return (value || '')
-    .toLowerCase()
-    .replace(/&/g, 'and')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
+function calcMetrics(list: Trade[]) {
+  const wins = list.filter(t => n(t.rr) > 0).length;
+  const losses = list.filter(t => n(t.rr) < 0).length;
+  const pnl = list.reduce((s, t) => s + n(t.pnl), 0);
+  const rr = list.reduce((s, t) => s + n(t.rr), 0);
+  const grossWin = list.reduce((s, t) => s + Math.max(0, n(t.pnl)), 0);
+  const grossLoss = Math.abs(list.reduce((s, t) => s + Math.min(0, n(t.pnl)), 0));
+
+  return {
+    wins, losses, pnl, rr, count: list.length,
+    win: pct(wins, losses),
+    avgR: list.length ? rr / list.length : 0,
+    pf: grossLoss ? grossWin / grossLoss : grossWin ? Infinity : 0
+  };
 }
 
-function n(v: string | number | null | undefined) {
-  return Number(v || 0);
+function CumulativeChart({ trades, range }: { trades: Trade[]; range: string }) {
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+
+  const points = useMemo(() => {
+    const ordered = [...trades]
+      .filter(t => t.pnl != null)
+      .sort((a, b) => +new Date(a.tradeDate) - +new Date(b.tradeDate));
+
+    const now = new Date();
+    const cutoff =
+      range === '3M' ? new Date(now.getFullYear(), now.getMonth() - 3, now.getDate()) :
+      range === '1M' ? new Date(now.getFullYear(), now.getMonth() - 1, now.getDate()) :
+      range === '1W' ? new Date(now.getTime() - 7 * 86400000) : null;
+
+    const all = ordered.map(t => ({
+      date: new Date(t.tradeDate),
+      value: n(t.pnl)
+    }));
+
+    let base = 0;
+    if (cutoff) {
+      for (const point of all) {
+        if (point.date < cutoff) base += point.value;
+      }
+    }
+
+    const selected = all.filter(point => !cutoff || point.date >= cutoff);
+    let sum = base;
+
+    const curve = selected.map(point => ({
+      ...point,
+      total: (sum += point.value)
+    }));
+
+    if (!curve.length) return [];
+
+    return [{ ...curve[0], total: base }, ...curve];
+  }, [trades, range]);
+
+  const width = 720;
+  const height = 190;
+  const pad = 18;
+
+  if (!points.length) {
+    return <div className="chart-empty">Your cumulative P&amp;L curve will appear after trades with a recorded P&amp;L.</div>;
+  }
+
+  const vals = points.map(point => point.total);
+  let min = Math.min(0, ...vals);
+  let max = Math.max(0, ...vals);
+
+  if (min === max) {
+    min -= 1;
+    max += 1;
+  }
+
+  const x = (i: number) =>
+    pad + (points.length === 1 ? 0 : i / (points.length - 1)) * (width - pad * 2);
+
+  const y = (v: number) =>
+    height - pad - ((v - min) / (max - min)) * (height - pad * 2);
+
+  const line = points
+    .map((point, i) => `${i ? 'L' : 'M'} ${x(i)} ${y(point.total)}`)
+    .join(' ');
+
+  const area = `${line} L ${x(points.length - 1)} ${height - pad} L ${x(0)} ${height - pad} Z`;
+
+  const first = points[0].date;
+  const last = points[points.length - 1].date;
+  const active = hoverIndex == null ? null : points[hoverIndex];
+
+  function handleMove(event: React.MouseEvent<SVGSVGElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const svgX = ((event.clientX - rect.left) / rect.width) * width;
+    const ratio = Math.max(0, Math.min(1, (svgX - pad) / (width - pad * 2)));
+    setHoverIndex(Math.round(ratio * (points.length - 1)));
+  }
+
+  return (
+    <div className="chart-box">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="Cumulative profit and loss chart"
+        onMouseMove={handleMove}
+        onMouseLeave={() => setHoverIndex(null)}
+      >
+        {[0, 1, 2, 3].map(i => {
+          const v = min + (max - min) * i / 3;
+          return (
+            <g key={i}>
+              <line x1={pad} x2={width - pad} y1={y(v)} y2={y(v)} className="chart-grid" />
+              <text x={width - pad} y={y(v) - 5} textAnchor="end" className="chart-axis">
+                {v.toFixed(0)}
+              </text>
+            </g>
+          );
+        })}
+
+        <path d={area} className="chart-area" />
+        <path d={line} className="chart-line" />
+
+        {active && (
+          <>
+            <line
+              x1={x(hoverIndex!)}
+              x2={x(hoverIndex!)}
+              y1={pad}
+              y2={height - pad}
+              className="chart-crosshair"
+            />
+            <circle
+              cx={x(hoverIndex!)}
+              cy={y(active.total)}
+              r="4.5"
+              className="chart-hover-dot"
+            />
+          </>
+        )}
+
+        <text x={pad} y={height - 2} className="chart-date">
+          {first.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}
+        </text>
+        <text x={width - pad} y={height - 2} textAnchor="end" className="chart-date">
+          {last.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}
+        </text>
+      </svg>
+
+      {active && (
+        <div className="chart-tooltip">
+          <b>{money(active.total)}</b>
+          <span>{active.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+        </div>
+      )}
+    </div>
+  );
 }
 
-function money(v: number) {
-  return `${v < 0 ? '−' : '+'}$${Math.abs(v).toFixed(2)}`;
-}
+function MonthlyPerformance({ trades, market }: { trades: Trade[]; market: Market }) {
+  const months = useMemo(() => {
+    const now = new Date();
 
-function pct(w: number, l: number) {
-  return w + l ? `${(w / (w + l) * 100).toFixed(1)}%` : '—';
-}
+    return Array.from({ length: 12 }, (_, index) => {
+      const date = new Date(now.getFullYear(), now.getMonth() - (11 - index), 1);
+      const year = date.getFullYear();
+      const month = date.getMonth();
 
-function getTradeDate(value: string) {
-  return new Date(value);
+      const monthTrades = trades.filter(t => {
+        const d = new Date(t.tradeDate);
+        return d.getFullYear() === year && d.getMonth() === month;
+      });
+
+      const stats = calcMetrics(monthTrades);
+
+      return {
+        key: `${year}-${month}`,
+        label: date.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }),
+        ...stats
+      };
+    }).reverse();
+  }, [trades]);
+
+  return (
+    <section className="monthly-performance">
+      <div className="monthly-heading">
+        <div>
+          <div className="section-eyebrow">{market} · MONTHLY BREAKDOWN</div>
+          <h2>Last 12 Months</h2>
+        </div>
+        <span>Monthly trading statistics</span>
+      </div>
+
+      <div className="monthly-scroll">
+        <table className="monthly-table">
+          <thead>
+            <tr>
+              <th>MONTH</th>
+              <th>WIN RATE</th>
+              <th>TRADES</th>
+              <th>NET R</th>
+              <th>NET P&amp;L</th>
+            </tr>
+          </thead>
+          <tbody>
+            {months.map(m => (
+              <tr key={m.key}>
+                <td>{m.label}</td>
+                <td>{m.win}</td>
+                <td>{m.count}</td>
+                <td className={m.rr > 0 ? 'positive' : m.rr < 0 ? 'negative' : ''}>
+                  {m.rr > 0 ? '+' : ''}{m.rr.toFixed(2)}R
+                </td>
+                <td className={m.pnl > 0 ? 'positive' : m.pnl < 0 ? 'negative' : ''}>
+                  {money(m.pnl)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
 }
 
 export default function JournalApp() {
   const [rows, setRows] = useState<Trade[]>([]);
   const [loading, setLoading] = useState(true);
-  const [period, setPeriod] = useState('all');
-  const [pnlPeriod, setPnlPeriod] = useState('all');
-  const [rPeriod, setRPeriod] = useState('all');
-  const [query, setQuery] = useState('');
-  const [showAdd, setShowAdd] = useState(false);
-  const [detail, setDetail] = useState<Trade | null>(null);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [form, setForm] = useState(blank);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [tab, setTab] = useState<'OVERVIEW' | Market>('OVERVIEW');
+  const [chartRange, setChartRange] = useState('ALL');
+  const [query, setQuery] = useState('');
+  const [sessionFilter, setSessionFilter] = useState('ALL');
+  const [sideFilter, setSideFilter] = useState('ALL');
+  const [sortNewest, setSortNewest] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<Trade | null>(null);
+  const [detail, setDetail] = useState<Trade | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [showNotes, setShowNotes] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<TradeForm>(emptyForm);
 
   async function load() {
     setLoading(true);
-
     try {
-      const r = await fetch('/api/trades');
-
+      const r = await fetch('/api/trades', { cache: 'no-store' });
       if (!r.ok) {
-        throw new Error('Could not load trades.');
+        const d = await r.json().catch(() => ({}));
+        throw new Error(d.error || 'Could not load trades.');
       }
-
       const data = await r.json();
       setRows(Array.isArray(data) ? data : []);
       setError('');
@@ -134,135 +333,52 @@ export default function JournalApp() {
     load();
   }, []);
 
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const twoMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const allMetrics = useMemo(() => calcMetrics(rows), [rows]);
+  const forexRows = useMemo(() => rows.filter(t => t.market === 'FOREX'), [rows]);
+  const cryptoRows = useMemo(() => rows.filter(t => t.market !== 'FOREX'), [rows]);
+  const forexMetrics = useMemo(() => calcMetrics(forexRows), [forexRows]);
+  const cryptoMetrics = useMemo(() => calcMetrics(cryptoRows), [cryptoRows]);
 
-  const sortedRows = useMemo(
-    () => [...rows].sort(
-      (a, b) => getTradeDate(b.tradeDate).getTime() -
-        getTradeDate(a.tradeDate).getTime()
-    ),
-    [rows]
-  );
+  const visibleRows = useMemo(() => {
+    const marketRows = tab === 'OVERVIEW' ? rows : rows.filter(t => t.market === tab);
 
-  const recent20 = sortedRows.slice(0, 20);
+    return [...marketRows]
+      .filter(t => `${t.symbol} ${t.session || ''} ${t.position} ${t.trendFollowing || ''} ${t.reactionFrom || ''} ${t.tag || ''} ${t.move || ''} ${t.entry || ''} ${t.breakoutType || ''} ${t.rangeQuality || ''}`
+        .toLowerCase().includes(query.toLowerCase()))
+      .filter(t => sessionFilter === 'ALL' || t.session === sessionFilter)
+      .filter(t => sideFilter === 'ALL' || t.position === sideFilter)
+      .sort((a, b) => (sortNewest ? -1 : 1) * (+new Date(a.tradeDate) - +new Date(b.tradeDate)));
+  }, [rows, tab, query, sessionFilter, sideFilter, sortNewest]);
 
-  const monthRows = sortedRows.filter(
-    t => getTradeDate(t.tradeDate) >= monthStart
-  );
-
-  const twoRows = sortedRows.filter(
-    t => getTradeDate(t.tradeDate) >= twoMonthStart
-  );
-
-  function metrics(list: Trade[]) {
-    const wins = list.filter(t => n(t.rr) > 0).length;
-    const losses = list.filter(t => n(t.rr) < 0).length;
-
-    return {
-      win: pct(wins, losses),
-      pnl: list.reduce((s, t) => s + n(t.pnl), 0),
-      rr: list.reduce((s, t) => s + n(t.rr), 0),
-      count: list.length
-    };
-  }
-
-  const winRows = period === 'month'
-    ? monthRows
-    : period === 'recent'
-      ? recent20
-      : sortedRows;
-
-  const pnlRows = pnlPeriod === 'month'
-    ? monthRows
-    : pnlPeriod === 'two'
-      ? twoRows
-      : sortedRows;
-
-  const rRows = rPeriod === 'month'
-    ? monthRows
-    : rPeriod === 'two'
-      ? twoRows
-      : sortedRows;
-
-  const wm = metrics(winRows);
-  const pm = metrics(pnlRows);
-  const rm = metrics(rRows);
-
-  const filtered = useMemo(
-    () => sortedRows.filter(t =>
-      [
-        t.symbol,
-        t.tag || '',
-        t.session || '',
-        t.breakoutType || '',
-        t.rangeQuality || ''
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.toLowerCase())
-    ),
-    [sortedRows, query]
-  );
-
-  async function addTrade(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
+  function openNew(market: Market = tab === 'CRYPTO' ? 'CRYPTO' : 'FOREX') {
+    setEditing(null);
+    setForm({ ...emptyForm(), market, session: market === 'FOREX' ? 'LONDON' : 'NEW YORK' });
     setError('');
-
-    try {
-      const url = editingId
-        ? `/api/trades/${editingId}`
-        : '/api/trades';
-
-      const r = await fetch(url, {
-        method: editingId ? 'PUT' : 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          ...form,
-          tradeDate: new Date(form.tradeDate).toISOString(),
-          touches: form.touches === '' ? null : Number(form.touches),
-          emotions: form.emotions
-        })
-      });
-
-      if (!r.ok) {
-        const d = await r.json().catch(() => ({}));
-        throw new Error(d.error || 'Unable to save trade.');
-      }
-
-      setShowAdd(false);
-      setEditingId(null);
-      setForm(blank);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to save trade.');
-    } finally {
-      setSaving(false);
-    }
+    setShowForm(true);
   }
 
-  function editTrade(t: Trade) {
+  function openEdit(t: Trade) {
     const d = new Date(t.tradeDate);
-    const pad = (v: number) => String(v).padStart(2, '0');
+    const p = (v: number) => String(v).padStart(2, '0');
 
-    const dateValue =
-      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
-      `T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    setEditing(t);
+    setDetail(null);
 
     setForm({
-      tradeDate: dateValue,
-      tag: t.tag || '',
+      market: t.market || 'CRYPTO',
+      tradeDate: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`,
       symbol: t.symbol,
-      session: t.session || 'NEW YORK',
-      move: t.move || '',
+      session: t.session || 'LONDON',
       position: t.position,
-      entry: t.entry || 'STOP B/S',
-      riskPct: t.riskPct || '0.25',
-      pnl: t.pnl || '',
       rr: t.rr || '',
+      pnl: t.pnl || '',
       mfe: t.mfe || '',
+      trendFollowing: t.trendFollowing || '',
+      reactionFrom: t.reactionFrom || '',
+      riskPct: t.riskPct || '0.5',
+      tag: t.tag || '',
+      move: t.move || '',
+      entry: t.entry || '',
       rangeTime: t.rangeTime || '',
       breakoutType: t.breakoutType || '',
       rangeQuality: t.rangeQuality || '',
@@ -271,21 +387,48 @@ export default function JournalApp() {
       notes: t.notes || ''
     });
 
-    setEditingId(t.id);
-    setDetail(null);
-    setShowAdd(true);
+    setShowForm(true);
   }
 
-  async function removeTrade(t: Trade) {
-    if (!confirm(`Delete ${t.symbol} trade? This cannot be undone.`)) return;
+  async function saveTrade(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
 
     try {
-      const r = await fetch(`/api/trades/${t.id}`, {
-        method: 'DELETE'
+      const url = editing ? `/api/trades/${editing.id}` : '/api/trades';
+
+      const r = await fetch(url, {
+        method: editing ? 'PUT' : 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          ...form,
+          tradeDate: new Date(form.tradeDate).toISOString(),
+          touches: form.touches === '' ? null : Number(form.touches)
+        })
       });
 
-      if (!r.ok) throw new Error('Unable to delete trade.');
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        throw new Error(d.error || 'Unable to save trade.');
+      }
 
+      setShowForm(false);
+      setEditing(null);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to save trade.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteTrade(t: Trade) {
+    if (!window.confirm(`Delete ${t.symbol} trade from ${fmtDate(t.tradeDate)}? This cannot be undone.`)) return;
+
+    try {
+      const r = await fetch(`/api/trades/${t.id}`, { method: 'DELETE' });
+      if (!r.ok) throw new Error('Unable to delete trade.');
       setDetail(null);
       await load();
     } catch (e) {
@@ -293,617 +436,347 @@ export default function JournalApp() {
     }
   }
 
-  function field(key: keyof typeof blank, value: string) {
-    setForm(f => ({ ...f, [key]: value }));
+  function setField<K extends keyof TradeForm>(key: K, value: TradeForm[K]) {
+    setForm(prev => ({ ...prev, [key]: value }));
   }
 
-  function openNewTrade() {
-    setEditingId(null);
-    setForm(blank);
-    setError('');
-    setShowAdd(true);
-  }
-
-  const monthly = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
-
-    const list = sortedRows.filter(t => {
-      const x = getTradeDate(t.tradeDate);
-      return x.getFullYear() === d.getFullYear() &&
-        x.getMonth() === d.getMonth();
-    });
-
-    return {
-      label: d.toLocaleDateString('en-US', {
-        month: 'short',
-        year: '2-digit'
-      }),
-      ...metrics(list)
-    };
-  });
+  const rangeOptions = ['ALL', '3M', '1M', '1W'];
 
   return (
-    <main className="app-shell">
-      <section className="main-area">
-        <header className="topbar">
-          <div>
-            <div className="breadcrumb">
-              WORKSPACE <span>/</span> JOURNAL
-            </div>
-            <div className="top-title">Trading journal</div>
-          </div>
-
-          <div className="top-actions">
-            <span className="live-status">
-              <i /> DATABASE CONNECTED
-            </span>
-
-            <button className="primary-btn" onClick={openNewTrade}>
-              <Plus size={16} /> Add trade
+    <main className="journal-shell">
+      <header className="brand-header">
+        <button className="settings-trigger" aria-label="Settings" onClick={() => setSettingsOpen(v => !v)}>
+          <Settings size={17} />
+        </button>
+        <div className="wordmark text-center">VOSOOGHI</div>
+        
+        <div className="brand-nav">
+          {(['OVERVIEW', 'FOREX', 'CRYPTO'] as const).map(x => (
+            <button key={x} className={tab === x ? 'active' : ''} onClick={() => setTab(x)}>
+              {x === 'OVERVIEW' ? 'Overview' : x === 'FOREX' ? 'Forex' : 'Crypto'}
             </button>
+          ))}
+        </div>
+
+        {settingsOpen && (
+          <div className="settings-popover">
+            <div className="popover-title">Display settings</div>
+            <label className="setting-row">
+              <input type="checkbox" checked={showNotes} onChange={e => setShowNotes(e.target.checked)} />
+              Show notes column
+            </label>
+            <label className="setting-row">
+              <input type="checkbox" checked={sortNewest} onChange={e => setSortNewest(e.target.checked)} />
+              Newest trades first
+            </label>
+            <button className="text-action" onClick={() => {
+              setQuery('');
+              setSessionFilter('ALL');
+              setSideFilter('ALL');
+              setSettingsOpen(false);
+            }}>Reset table filters</button>
           </div>
-        </header>
+        )}
+      </header>
 
-        <div className="content">
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">YOUR PERFORMANCE, IN FOCUS</div>
-              <h1>Overview<span>.</span></h1>
-              <p>Track the process. Understand the numbers. Refine your edge.</p>
-            </div>
+      {error && !showForm && (
+        <div className="global-error">
+          {error}
+          <button onClick={() => setError('')}><X size={14} /></button>
+        </div>
+      )}
 
-            <div className="date-chip">
-              <CalendarDays size={15} />
-              {now.toLocaleDateString('en-US', {
-                month: 'long',
-                year: 'numeric'
-              })}
-            </div>
-          </div>
-
-          <div className="stats-grid">
-            <article className="stat-card">
-              <div className="stat-top">
-                <span>WIN RATE</span>
-                <Target size={16} />
-              </div>
-
-              <div className="stat-value">{wm.win}</div>
-
-              <div className="stat-bottom">
-                <span>
-                  {winRows.length} trades · {' '}
-                  {winRows.filter(t => n(t.rr) === 0).length} breakeven
-                </span>
-
-                <select
-                  value={period}
-                  onChange={e => setPeriod(e.target.value)}
-                >
-                  <option value="all">All time</option>
-                  <option value="month">This month</option>
-                  <option value="recent">Last 20 trades</option>
-                </select>
-              </div>
-            </article>
-
-            <article className="stat-card">
-              <div className="stat-top">
-                <span>NET P&amp;L</span>
-                <BarChart3 size={16} />
-              </div>
-
-              <div className={`stat-value ${pm.pnl >= 0 ? 'positive' : 'negative'}`}>
-                {money(pm.pnl)}
-              </div>
-
-              <div className="stat-bottom">
-                <span>{pnlRows.length} trades included</span>
-
-                <select
-                  value={pnlPeriod}
-                  onChange={e => setPnlPeriod(e.target.value)}
-                >
-                  <option value="all">All time</option>
-                  <option value="month">This month</option>
-                  <option value="two">Last 2 months</option>
-                </select>
-              </div>
-            </article>
-
-            <article className="stat-card">
-              <div className="stat-top">
-                <span>NET R</span>
-                <Activity size={16} />
-              </div>
-
-              <div className={`stat-value ${rm.rr >= 0 ? 'positive' : 'negative'}`}>
-                {rm.rr >= 0 ? '+' : ''}{rm.rr.toFixed(2)}R
-              </div>
-
-              <div className="stat-bottom">
-                <span>Risk-adjusted return</span>
-
-                <select
-                  value={rPeriod}
-                  onChange={e => setRPeriod(e.target.value)}
-                >
-                  <option value="all">All time</option>
-                  <option value="month">This month</option>
-                  <option value="two">Last 2 months</option>
-                </select>
-              </div>
-            </article>
-          </div>
-
-          <div className="section-head">
-            <div>
-              <h2>Trade history</h2>
-              <p>Your complete execution log</p>
-            </div>
-
-            <div className="table-actions">
-              <div className="search-box">
-                <Search size={15} />
-                <input
-                  placeholder="Search symbol, session…"
-                  value={query}
-                  onChange={e => setQuery(e.target.value)}
-                />
-              </div>
-
-              <button className="icon-btn" title="Filters">
-                <Filter size={16} />
-              </button>
-
-              <button className="icon-btn" title="Display settings">
-                <SlidersHorizontal size={16} />
-              </button>
-
-              <button className="primary-btn small" onClick={openNewTrade}>
-                <Plus size={15} /> New trade
-              </button>
+      {tab === 'OVERVIEW' && (
+        <section className="overview-panel">
+          <div className="overview-stats">
+            <div className="panel-kicker">TOTAL PERFORMANCE <span>FOREX + CRYPTO</span></div>
+            <div className="metric-grid total-metrics">
+              <Metric label="Net P&L" value={money(allMetrics.pnl)} tone={allMetrics.pnl >= 0 ? 'positive' : 'negative'} />
+              <Metric label="Win Rate" value={allMetrics.win} />
+              <Metric label="Net R" value={`${allMetrics.rr >= 0 ? '+' : ''}${allMetrics.rr.toFixed(2)}R`} />
+              <Metric label="Total Trades" value={String(allMetrics.count)} />
+              <Metric label="Average R" value={`${allMetrics.avgR >= 0 ? '+' : ''}${allMetrics.avgR.toFixed(2)}R`} />
+              <Metric label="Profit Factor" value={Number.isFinite(allMetrics.pf) ? allMetrics.pf.toFixed(2) : '∞'} />
             </div>
           </div>
 
-          {error && !showAdd && (
-            <div className="form-error page-error">{error}</div>
-          )}
-
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  {[
-                    'DATE', 'TAG', 'SYMBOL', 'SESSION', 'MOVE',
-                    'POSITION', 'ENTRY', 'RISK %', 'P&L', 'R:R',
-                    'MFE (R)', 'RANGE TIME', 'BREAKOUT',
-                    'RANGE QUALITY', 'TOUCHES', 'EMOTIONS', 'NOTES'
-                  ].map(x => <th key={x}>{x}</th>)}
-                </tr>
-              </thead>
-
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={17} className="empty-state">
-                      Loading your journal…
-                    </td>
-                  </tr>
-                ) : filtered.length === 0 ? (
-                  <tr>
-                    <td colSpan={17} className="empty-state">
-                      <div className="empty-icon">
-                        <BarChart3 size={22} />
-                      </div>
-
-                      <b>{query ? 'No matching trades' : 'Your journal starts here'}</b>
-
-                      <span>
-                        {query
-                          ? 'Try another search term.'
-                          : 'Add your first trade to start building your performance history.'}
-                      </span>
-
-                      {!query && (
-                        <button
-                          className="primary-btn small"
-                          onClick={openNewTrade}
-                        >
-                          <Plus size={15} /> Add your first trade
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ) : filtered.map(t => (
-                  <tr
-                    key={t.id}
-                    onClick={() => setDetail(t)}
-                    className="click-row"
-                  >
-                    <td className="date-cell">
-                      {getTradeDate(t.tradeDate).toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: '2-digit',
-                        year: 'numeric'
-                      })}
-                    </td>
-
-                    <td className="muted-cell">{t.tag || '—'}</td>
-
-                    <td className="symbol-cell">
-                      <span className="coin-symbol">
-                        <img
-                          src={coinLogoCandidates(t.symbol)[0]}
-                          alt=""
-                          loading="lazy"
-                          onError={e => {
-                            const img = e.currentTarget;
-                            const urls = coinLogoCandidates(t.symbol);
-                            const next = Number(
-                              img.dataset.fallbackIndex || '0'
-                            ) + 1;
-
-                            if (next < urls.length) {
-                              img.dataset.fallbackIndex = String(next);
-                              img.src = urls[next];
-                            } else {
-                              img.style.display = 'none';
-                            }
-                          }}
-                        />
-                        <span>{t.symbol}</span>
-                      </span>
-                    </td>
-
-                    <td>
-                      <span className={`session-pill ${classKey(t.session)}`}>
-                        {t.session || '—'}
-                      </span>
-                    </td>
-
-                    <td>{t.move || '—'}</td>
-
-                    <td>
-                      <span className={`position-pill ${classKey(t.position)}`}>
-                        {t.position}
-                      </span>
-                    </td>
-
-                    <td>{t.entry || '—'}</td>
-                    <td>{t.riskPct == null ? '—' : `${t.riskPct}%`}</td>
-
-                    <td className={n(t.pnl) >= 0 ? 'positive' : 'negative'}>
-                      {t.pnl == null ? '—' : money(n(t.pnl))}
-                    </td>
-
-                    <td className={n(t.rr) >= 0 ? 'positive' : 'negative'}>
-                      {t.rr == null
-                        ? '—'
-                        : `${n(t.rr) > 0 ? '+' : ''}${n(t.rr).toFixed(2)}R`}
-                    </td>
-
-                    <td>{t.mfe ?? '—'}</td>
-                    <td>{t.rangeTime || '—'}</td>
-
-                    <td>
-                      <span className={`type-pill ${classKey(t.breakoutType)}`}>
-                        {t.breakoutType || '—'}
-                      </span>
-                    </td>
-
-                    <td>
-                      <span className={`quality-pill ${classKey(t.rangeQuality)}`}>
-                        {t.rangeQuality || '—'}
-                      </span>
-                    </td>
-
-                    <td>{t.touches ?? '—'}</td>
-
-                    <td>
-                      {t.emotions?.length
-                        ? t.emotions.map(e => e.split(' ')[0]).join(' ')
-                        : '—'}
-                    </td>
-
-                    <td className="notes-cell">
-                      {t.notes ? 'View note' : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="table-footer">
-            <span>
-              Showing <b>{filtered.length}</b> of <b>{rows.length}</b> trades
-            </span>
-
-            <span>
-              Click any trade to view details
-              <ChevronRight size={13} />
-            </span>
-          </div>
-
-          <section className="monthly-section">
-            <div className="section-head">
+          <div className="chart-panel">
+            <div className="chart-head">
               <div>
-                <h2>Monthly reports</h2>
-                <p>A rolling view of your consistency</p>
+                <div className="panel-kicker">CUMULATIVE P&amp;L</div>
+                <div className="chart-subtitle">From your first recorded trade</div>
               </div>
-
-              <button className="text-btn">
-                Last 6 months <ChevronDown size={14} />
-              </button>
+              <div className="range-tabs">
+                {rangeOptions.map(x => (
+                  <button key={x} onClick={() => setChartRange(x)} className={chartRange === x ? 'selected' : ''}>{x}</button>
+                ))}
+              </div>
             </div>
+            <CumulativeChart trades={rows} range={chartRange} />
+          </div>
+        </section>
+      )}
 
-            <div className="monthly-grid">
-              {monthly.map(m => (
-                <article className="month-card" key={m.label}>
-                  <div className="month-title">{m.label}</div>
-                  <div className="month-win">{m.win}</div>
-                  <div className="month-label">WIN RATE</div>
+      {tab === 'OVERVIEW' && (
+        <section className="market-cards">
+          <MarketCard title="FOREX" metrics={forexMetrics} onClick={() => setTab('FOREX')} />
+          <MarketCard title="CRYPTO" metrics={cryptoMetrics} onClick={() => setTab('CRYPTO')} />
+        </section>
+      )}
 
-                  <div className="month-divider" />
+      {tab === 'FOREX' && <MonthlyPerformance trades={forexRows} market="FOREX" />}
+      {tab === 'CRYPTO' && <MonthlyPerformance trades={cryptoRows} market="CRYPTO" />}
 
-                  <div className="month-meta">
-                    <span>Net P&amp;L</span>
-                    <b className={m.pnl >= 0 ? 'positive' : 'negative'}>
-                      {money(m.pnl)}
-                    </b>
-                  </div>
+      <section className="history-section">
+        <div className="history-head">
+          <div>
+            <div className="section-eyebrow">{tab === 'OVERVIEW' ? 'ALL MARKETS' : `${tab} JOURNAL`}</div>
+            <h1>{tab === 'OVERVIEW' ? 'Trade History' : `${tab === 'FOREX' ? 'Forex' : 'Crypto'} Journal`}</h1>
+          </div>
+          <button className="cream-button" onClick={() => openNew()}><Plus size={16} /> Add trade</button>
+        </div>
 
-                  <div className="month-meta">
-                    <span>Net R</span>
-                    <b className={m.rr >= 0 ? 'positive' : 'negative'}>
-                      {m.rr >= 0 ? '+' : ''}{m.rr.toFixed(2)}R
-                    </b>
-                  </div>
+        <div className="toolbar">
+          <div className="search-control">
+            <Search size={15} />
+            <input placeholder="Search trades or symbols…" value={query} onChange={e => setQuery(e.target.value)} />
+          </div>
+          <label className="filter-control">
+            <Filter size={14} />
+            <select value={sessionFilter} onChange={e => setSessionFilter(e.target.value)}>
+              <option value="ALL">All sessions</option>
+              <option>LONDON</option>
+              <option>NEW YORK</option>
+              <option>SHANGHAI</option>
+              <option>OTHER</option>
+            </select>
+          </label>
+          <label className="filter-control">
+            <SlidersHorizontal size={14} />
+            <select value={sideFilter} onChange={e => setSideFilter(e.target.value)}>
+              <option value="ALL">All sides</option>
+              <option>LONG</option>
+              <option>SHORT</option>
+            </select>
+          </label>
+        </div>
 
-                  <div className="month-meta">
-                    <span>Trades</span>
-                    <b>{m.count}</b>
-                  </div>
-                </article>
+        <div className="table-scroll">
+          <table className="trade-table">
+            <thead>
+              <tr>
+                <th>
+                  <button className="sort-button" onClick={() => setSortNewest(v => !v)}>
+                    DATE {sortNewest ? <ArrowDown size={12} /> : <ArrowUp size={12} />}
+                  </button>
+                </th>
+
+                {tab === 'OVERVIEW' && <th>MARKET</th>}
+
+                {tab === 'CRYPTO' ? (
+                  <>
+                    <th>TAG</th><th>SYMBOL</th><th>SESSION</th><th>MOVE</th><th>SIDE</th>
+                    <th>ENTRY</th><th>RISK %</th><th>P&amp;L</th><th>R:R</th><th>MFE (R)</th>
+                    <th>RANGE TIME</th><th>BREAKOUT</th><th>RANGE QUALITY</th><th>TOUCHES</th><th>EMOTIONS</th>
+                  </>
+                ) : (
+                  <>
+                    <th>SYMBOL</th><th>SESSION</th><th>SIDE</th><th>R:R</th><th>P&amp;L</th><th>MFE (R)</th>
+                    {tab === 'FOREX' && <><th>TREND FOLLOWING</th><th>REACTION FROM</th></>}
+                  </>
+                )}
+
+                {showNotes && <th>NOTES</th>}
+                <th></th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={tab === 'CRYPTO' ? (showNotes ? 18 : 17) : tab === 'OVERVIEW' ? (showNotes ? 10 : 9) : (showNotes ? 11 : 10)} className="empty-cell">
+                    Loading your journal…
+                  </td>
+                </tr>
+              ) : visibleRows.length === 0 ? (
+                <tr>
+                  <td colSpan={tab === 'CRYPTO' ? (showNotes ? 18 : 17) : tab === 'OVERVIEW' ? (showNotes ? 10 : 9) : (showNotes ? 11 : 10)} className="empty-cell">
+                    No trades found. Add your first trade to begin.
+                  </td>
+                </tr>
+              ) : visibleRows.map(t => (
+                <tr key={t.id} onClick={() => setDetail(t)} className="trade-row">
+                  <td className="date-cell">{fmtDate(t.tradeDate)}</td>
+
+                  {tab === 'OVERVIEW' && <td><span className="market-tag">{t.market || 'CRYPTO'}</span></td>}
+
+                  {tab === 'CRYPTO' ? (
+                    <>
+                      <td>{t.tag || '—'}</td>
+                      <td>
+                        <span className="symbol-cell">
+                          <SymbolMark symbol={t.symbol} market="CRYPTO" />
+                          <b>{t.symbol}</b>
+                        </span>
+                      </td>
+                      <td><span className="data-pill neutral">{t.session || '—'}</span></td>
+                      <td>{t.move || '—'}</td>
+                      <td><span className={`data-pill ${t.position === 'LONG' ? 'long' : 'short'}`}>{t.position}</span></td>
+                      <td>{t.entry || '—'}</td>
+                      <td>{t.riskPct == null ? '—' : `${t.riskPct}%`}</td>
+                      <td className={n(t.pnl) >= 0 ? 'positive' : 'negative'}>{t.pnl == null ? '—' : money(n(t.pnl))}</td>
+                      <td className={n(t.rr) >= 0 ? 'positive' : 'negative'}>{t.rr == null ? '—' : `${n(t.rr) > 0 ? '+' : ''}${n(t.rr).toFixed(2)}R`}</td>
+                      <td>{t.mfe == null ? '—' : `${n(t.mfe).toFixed(2)}R`}</td>
+                      <td>{t.rangeTime || '—'}</td>
+                      <td>{t.breakoutType || '—'}</td>
+                      <td>{t.rangeQuality || '—'}</td>
+                      <td>{t.touches ?? '—'}</td>
+                      <td>{t.emotions?.length ? t.emotions.map(emotion => emotion.split(' ')[0]).join(' ') : '—'}</td>
+                    </>
+                  ) : (
+                    <>
+                      <td>
+                        <span className="symbol-cell">
+                          <SymbolMark symbol={t.symbol} market={t.market || 'CRYPTO'} />
+                          <b>{t.symbol}</b>
+                        </span>
+                      </td>
+                      <td><span className="data-pill neutral">{t.session || '—'}</span></td>
+                      <td><span className={`data-pill ${t.position === 'LONG' ? 'long' : 'short'}`}>{t.position}</span></td>
+                      <td className={n(t.rr) >= 0 ? 'positive' : 'negative'}>{t.rr == null ? '—' : `${n(t.rr) > 0 ? '+' : ''}${n(t.rr).toFixed(2)}R`}</td>
+                      <td className={n(t.pnl) >= 0 ? 'positive' : 'negative'}>{t.pnl == null ? '—' : money(n(t.pnl))}</td>
+                      <td>{t.mfe == null ? '—' : `${n(t.mfe).toFixed(2)}R`}</td>
+
+                      {tab === 'FOREX' && (
+                        <>
+                          <td><span className={`data-pill ${t.trendFollowing === 'YES' ? 'long' : t.trendFollowing === 'NO' ? 'short' : 'neutral'}`}>{t.trendFollowing || '—'}</span></td>
+                          <td><span className="data-pill neutral">{t.reactionFrom || '—'}</span></td>
+                        </>
+                      )}
+                    </>
+                  )}
+
+                  {showNotes && <td className="note-cell">{t.notes ? 'View note' : '—'}</td>}
+
+                  <td className="row-actions">
+                    <button title="Edit trade" onClick={e => { e.stopPropagation(); openEdit(t); }}><Pencil size={14} /></button>
+                    <button title="Delete trade" onClick={e => { e.stopPropagation(); deleteTrade(t); }}><Trash2 size={14} /></button>
+                  </td>
+                </tr>
               ))}
-            </div>
-          </section>
+            </tbody>
+          </table>
+        </div>
 
-          <footer className="app-footer">
-            I-JOURNAL
-            <span>BUILT FOR PROCESS. DESIGNED FOR PERFORMANCE.</span>
-            <span>v1.0.0</span>
-          </footer>
+        <div className="table-foot">
+          Showing {visibleRows.length} of {tab === 'OVERVIEW' ? rows.length : tab === 'FOREX' ? forexRows.length : cryptoRows.length} trades
+          <span>Click a trade for details · Use the pencil to edit</span>
         </div>
       </section>
 
-      {showAdd && (
-        <div
-          className="overlay"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setShowAdd(false);
-          }}
-        >
-          <form className="modal wide-modal" onSubmit={addTrade}>
-            <div className="modal-head">
+      {showForm && (
+        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowForm(false); }}>
+          <form className="trade-modal" onSubmit={saveTrade}>
+            <div className="modal-heading">
               <div>
-                <div className="eyebrow">TRADE MANAGEMENT</div>
-                <h2>{editingId ? 'Edit trade' : 'New trade'}</h2>
-                <p>Capture the setup, execution and mindset.</p>
+                <div className="section-eyebrow">TRADE MANAGEMENT</div>
+                <h2>{editing ? 'Edit trade' : 'Add trade'}</h2>
               </div>
-
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setShowAdd(false)}
-              >
-                <X size={18} />
-              </button>
+              <button type="button" className="close-button" onClick={() => setShowForm(false)}><X size={18} /></button>
             </div>
 
-            <div className="form-grid">
+            <div className="form-fields">
+              <label>Market
+                <select value={form.market} onChange={e => setField('market', e.target.value as Market)}>
+                  <option value="FOREX">Forex</option><option value="CRYPTO">Crypto</option>
+                </select>
+              </label>
               <label>Date &amp; time
-                <input
-                  type="datetime-local"
-                  value={form.tradeDate}
-                  onChange={e => field('tradeDate', e.target.value)}
-                  required
-                />
+                <input type="datetime-local" value={form.tradeDate} onChange={e => setField('tradeDate', e.target.value)} required />
               </label>
-
               <label>Symbol
-                <input
-                  placeholder="BTC"
-                  value={form.symbol}
-                  onChange={e => field('symbol', e.target.value.toUpperCase())}
-                  required
-                />
+                <input value={form.symbol} onChange={e => setField('symbol', e.target.value.toUpperCase())} placeholder={form.market === 'FOREX' ? 'GBPUSD / XAUUSD' : 'BTC / ETH / SOL'} required />
               </label>
-
-              <label>Trade ID / Tag
-                <input
-                  placeholder="e.g. #043"
-                  value={form.tag}
-                  onChange={e => field('tag', e.target.value)}
-                />
-              </label>
-
               <label>Session
-                <select
-                  value={form.session}
-                  onChange={e => field('session', e.target.value)}
-                >
-                  <option>NEW YORK</option>
-                  <option>LONDON</option>
-                  <option>SHANGHAI</option>
-                  <option>OTHER</option>
+                <select value={form.session} onChange={e => setField('session', e.target.value)}>
+                  {['LONDON', 'NEW YORK', 'SHANGHAI', 'OTHER'].map(x => <option key={x}>{x}</option>)}
                 </select>
               </label>
-
-              <label>Move
-                <input
-                  value={form.move}
-                  onChange={e => field('move', e.target.value)}
-                />
-              </label>
-
-              <label>Position
-                <select
-                  value={form.position}
-                  onChange={e => field('position', e.target.value)}
-                >
-                  <option>LONG</option>
-                  <option>SHORT</option>
+              <label>Side
+                <select value={form.position} onChange={e => setField('position', e.target.value)}>
+                  <option>LONG</option><option>SHORT</option>
                 </select>
               </label>
-
-              <label>Entry type
-                <select
-                  value={form.entry}
-                  onChange={e => field('entry', e.target.value)}
-                >
-                  <option>STOP B/S</option>
-                  <option>LIMIT</option>
-                  <option>MARKET</option>
-                  <option>CC</option>
-                  <option>OTHER</option>
-                </select>
-              </label>
-
-              <label>Risk %
-                <input
-                  type="number"
-                  step="0.01"
-                  value={form.riskPct}
-                  onChange={e => field('riskPct', e.target.value)}
-                />
-              </label>
-
-              <label>P&amp;L ($)
-                <input
-                  type="number"
-                  step="0.01"
-                  value={form.pnl}
-                  onChange={e => field('pnl', e.target.value)}
-                />
-              </label>
-
               <label>R:R
-                <input
-                  type="number"
-                  step="0.01"
-                  value={form.rr}
-                  onChange={e => field('rr', e.target.value)}
-                />
+                <input type="number" step="0.01" value={form.rr} onChange={e => setField('rr', e.target.value)} placeholder="e.g. 2" />
               </label>
-
+              <label>P&amp;L ($)
+                <input type="number" step="0.01" value={form.pnl} onChange={e => setField('pnl', e.target.value)} placeholder="e.g. 100" />
+              </label>
               <label>MFE (R)
-                <input
-                  type="number"
-                  step="0.01"
-                  value={form.mfe}
-                  onChange={e => field('mfe', e.target.value)}
-                />
+                <input type="number" step="0.01" value={form.mfe} onChange={e => setField('mfe', e.target.value)} />
               </label>
 
-              <label>Range time
-                <input
-                  value={form.rangeTime}
-                  onChange={e => field('rangeTime', e.target.value)}
-                />
-              </label>
-
-              <label>Breakout type
-                <select
-                  value={form.breakoutType}
-                  onChange={e => field('breakoutType', e.target.value)}
-                >
-                  <option value="">Select type</option>
-                  {['SHARP', 'NOISE', 'FAKE', 'EXPANSION'].map(x =>
-                    <option key={x}>{x}</option>
-                  )}
-                </select>
-              </label>
-
-              <label>Range quality
-                <select
-                  value={form.rangeQuality}
-                  onChange={e => field('rangeQuality', e.target.value)}
-                >
-                  <option value="">Select quality</option>
-                  {[
-                    'GOOD',
-                    'AVERAGE',
-                    'INVALID',
-                    'CLEAN & STRONG',
-                    'MESSY'
-                  ].map(x => <option key={x}>{x}</option>)}
-                </select>
-              </label>
-
-              <label>Touches
-                <input
-                  type="number"
-                  min="0"
-                  value={form.touches}
-                  onChange={e => field('touches', e.target.value)}
-                />
-              </label>
+              {form.market === 'FOREX' ? (
+                <>
+                  <label>Trend following
+                    <select value={form.trendFollowing} onChange={e => setField('trendFollowing', e.target.value)}>
+                      <option value="">Select</option><option>YES</option><option>NO</option><option>RANGE</option>
+                    </select>
+                  </label>
+                  <label>Reaction from
+                    <select value={form.reactionFrom} onChange={e => setField('reactionFrom', e.target.value)}>
+                      <option value="">Select</option>
+                      {['RESISTANCE', 'SUPPORT', 'NO REACTION', 'OPPOSITE FAKE', 'OPPOSITE'].map(x => <option key={x}>{x}</option>)}
+                    </select>
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label>Risk %
+                    <input type="number" step="0.01" value={form.riskPct} onChange={e => setField('riskPct', e.target.value)} />
+                  </label>
+                  <label>Trade tag
+                    <input value={form.tag} onChange={e => setField('tag', e.target.value)} placeholder="f001" />
+                  </label>
+                  <label>Move
+                    <input value={form.move} onChange={e => setField('move', e.target.value)} />
+                  </label>
+                  <label>Entry
+                    <input value={form.entry} onChange={e => setField('entry', e.target.value)} />
+                  </label>
+                  <label>Range time
+                    <input value={form.rangeTime} onChange={e => setField('rangeTime', e.target.value)} />
+                  </label>
+                  <label>Breakout type
+                    <select value={form.breakoutType} onChange={e => setField('breakoutType', e.target.value)}>
+                      <option value="">Select</option>
+                      {['SHARP', 'NOISE', 'FAKE', 'EXPANSION'].map(x => <option key={x}>{x}</option>)}
+                    </select>
+                  </label>
+                  <label>Range quality
+                    <select value={form.rangeQuality} onChange={e => setField('rangeQuality', e.target.value)}>
+                      <option value="">Select</option>
+                      {['GOOD', 'AVERAGE', 'INVALID', 'CLEAN & STRONG', 'MESSY'].map(x => <option key={x}>{x}</option>)}
+                    </select>
+                  </label>
+                  <label>Touches
+                    <input type="number" min="0" value={form.touches} onChange={e => setField('touches', e.target.value)} />
+                  </label>
+                </>
+              )}
             </div>
 
-            <div className="emotion-block">
-              <div className="field-title">
-                PRE-TRADE EMOTIONS
-                <span>SELECT ALL THAT APPLY</span>
-              </div>
-
-              <div className="emotion-list">
-                {emotions.map(x => (
-                  <button
-                    type="button"
-                    key={x}
-                    className={`emotion-chip ${
-                      form.emotions.includes(x) ? 'selected' : ''
-                    }`}
-                    onClick={() => setForm(f => ({
-                      ...f,
-                      emotions: f.emotions.includes(x)
-                        ? f.emotions.filter(v => v !== x)
-                        : [...f.emotions, x]
-                    }))}
-                  >
-                    {form.emotions.includes(x) ? '✓ ' : ''}{x}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <label className="notes-label">
-              Trade notes
-              <textarea
-                rows={4}
-                placeholder="What did you see? How did you execute? What would you improve?"
-                value={form.notes}
-                onChange={e => field('notes', e.target.value)}
-              />
+            <label className="notes-field">Notes
+              <textarea rows={3} value={form.notes} onChange={e => setField('notes', e.target.value)} placeholder="Trade context, execution and lessons…" />
             </label>
 
-            {error && <p className="form-error">{error}</p>}
+            {error && <div className="form-error">{error}</div>}
 
             <div className="modal-actions">
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={() => setShowAdd(false)}
-              >
-                Cancel
-              </button>
-
-              <button className="primary-btn" disabled={saving}>
-                {saving
-                  ? 'Saving…'
-                  : <><Plus size={15} /> {editingId ? 'Save changes' : 'Save trade'}</>}
+              <button type="button" className="secondary-button" onClick={() => setShowForm(false)}>Cancel</button>
+              <button className="cream-button" disabled={saving}>
+                {saving ? 'Saving…' : <><Check size={15} /> {editing ? 'Save changes' : 'Save trade'}</>}
               </button>
             </div>
           </form>
@@ -911,127 +784,67 @@ export default function JournalApp() {
       )}
 
       {detail && (
-        <div
-          className="overlay"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setDetail(null);
-          }}
-        >
-          <div className="modal detail-modal">
-            <div className="modal-head">
+        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setDetail(null); }}>
+          <div className="detail-modal">
+            <div className="modal-heading">
               <div>
-                <div className="eyebrow">
-                  TRADE #{detail.tag || detail.id}
-                </div>
-
+                <div className="section-eyebrow">{detail.market} TRADE · #{detail.tag || detail.id}</div>
                 <h2>
+                  <SymbolMark symbol={detail.symbol} market={detail.market || 'CRYPTO'} />
                   {detail.symbol}
-                  <span className="detail-position">
-                    {detail.position}
-                  </span>
+                  <span className={`data-pill ${detail.position === 'LONG' ? 'long' : 'short'}`}>{detail.position}</span>
                 </h2>
-
-                <p>
-                  {getTradeDate(detail.tradeDate).toLocaleString('en-US', {
-                    dateStyle: 'full',
-                    timeStyle: 'short'
-                  })}
-                </p>
+                <p>{fmtDate(detail.tradeDate)}</p>
               </div>
-
-              <button
-                className="icon-btn"
-                onClick={() => setDetail(null)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="detail-stats">
-              <div>
-                <span>P&amp;L</span>
-                <b className={n(detail.pnl) >= 0 ? 'positive' : 'negative'}>
-                  {detail.pnl == null ? '—' : money(n(detail.pnl))}
-                </b>
-              </div>
-
-              <div>
-                <span>R MULTIPLE</span>
-                <b>
-                  {detail.rr == null ? '—' : `${n(detail.rr).toFixed(2)}R`}
-                </b>
-              </div>
-
-              <div>
-                <span>MFE</span>
-                <b>{detail.mfe ?? '—'}{detail.mfe ? 'R' : ''}</b>
-              </div>
+              <button className="close-button" onClick={() => setDetail(null)}><X size={18} /></button>
             </div>
 
             <div className="detail-grid">
               {[
                 ['Session', detail.session],
-                ['Entry', detail.entry],
-                ['Risk', detail.riskPct ? `${detail.riskPct}%` : null],
-                ['Move', detail.move],
-                ['Range time', detail.rangeTime],
-                ['Touches', detail.touches],
-                ['Breakout', detail.breakoutType],
-                ['Range quality', detail.rangeQuality]
+                ['R:R', detail.rr],
+                ['P&L', detail.pnl == null ? null : money(n(detail.pnl))],
+                ['MFE', detail.mfe],
+                ['Trend following', detail.trendFollowing],
+                ['Reaction from', detail.reactionFrom],
+                ['Risk', detail.riskPct],
+                ['Notes', detail.notes]
               ].map(([k, v]) => (
-                <div key={String(k)}>
-                  <span>{k}</span>
-                  <b>{v ?? '—'}</b>
-                </div>
+                <div key={k as string}><span>{k}</span><b>{v || '—'}</b></div>
               ))}
             </div>
 
-            <div className="detail-section">
-              <div className="field-title">PRE-TRADE EMOTIONS</div>
-
-              <div className="emotion-list">
-                {detail.emotions?.length
-                  ? detail.emotions.map(e => (
-                    <span className="emotion-chip selected" key={e}>
-                      {e}
-                    </span>
-                  ))
-                  : <span className="muted-cell">No emotions recorded.</span>}
-              </div>
-            </div>
-
-            <div className="detail-section">
-              <div className="field-title">TRADE NOTES</div>
-              <p className="note-content">
-                {detail.notes || 'No notes added for this trade.'}
-              </p>
-            </div>
-
-            <div className="modal-actions spread">
-              <button
-                className="primary-btn"
-                onClick={() => editTrade(detail)}
-              >
-                Edit trade
-              </button>
-
-              <button
-                className="danger-btn"
-                onClick={() => removeTrade(detail)}
-              >
-                <Trash2 size={15} /> Delete trade
-              </button>
-
-              <button
-                className="secondary-btn"
-                onClick={() => setDetail(null)}
-              >
-                Close
-              </button>
+            <div className="modal-actions">
+              <button className="secondary-button danger-button" onClick={() => deleteTrade(detail)}><Trash2 size={14} /> Delete</button>
+              <button className="cream-button" onClick={() => openEdit(detail)}><Pencil size={14} /> Edit trade</button>
             </div>
           </div>
         </div>
       )}
+
+      <footer className="journal-footer">
+        <span>VOSOOGHI</span>
+        <span>DISCIPLINE OVER IMPULSE · DATA OVER OPINION</span>
+        <span>{rows.length} RECORDED TRADES</span>
+      </footer>
     </main>
+  );
+}
+
+function Metric({ label, value, tone }: { label: string; value: string; tone?: string }) {
+  return <div className="metric"><span>{label}</span><b className={tone || ''}>{value}</b></div>;
+}
+
+function MarketCard({ title, metrics, onClick }: { title: string; metrics: ReturnType<typeof calcMetrics>; onClick: () => void }) {
+  return (
+    <button className="market-card" onClick={onClick}>
+      <div className="market-card-title">{title}<span>VIEW JOURNAL ↗</span></div>
+      <div className="market-card-metrics">
+        <Metric label="Net P&L" value={money(metrics.pnl)} tone={metrics.pnl >= 0 ? 'positive' : 'negative'} />
+        <Metric label="Win Rate" value={metrics.win} />
+        <Metric label="Net R" value={`${metrics.rr >= 0 ? '+' : ''}${metrics.rr.toFixed(2)}R`} />
+        <Metric label="Trades" value={String(metrics.count)} />
+      </div>
+    </button>
   );
 }

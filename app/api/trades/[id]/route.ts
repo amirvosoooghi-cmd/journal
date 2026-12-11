@@ -6,50 +6,30 @@ import { db } from '@/lib/db';
 import { trades } from '@/lib/schema';
 
 export const runtime = 'nodejs';
-
-type Context = {
-  params: Promise<{ id: string }>;
-};
-
+type Context = { params: Promise<{ id: string }> };
 async function authorized() {
-  const cookie = (await cookies()).get(sessionCookieName)?.value;
-  return verifySession(cookie);
+  return verifySession((await cookies()).get(sessionCookieName)?.value);
+}
+function validId(id: string) {
+  const value = Number(id);
+  return Number.isInteger(value) && value > 0 ? value : null;
 }
 
 export async function PUT(req: NextRequest, { params }: Context) {
-  if (!await authorized()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  if (!db) {
-    return NextResponse.json(
-      { error: 'Database is not configured' },
-      { status: 503 }
-    );
-  }
-
-  const { id } = await params;
-  const tradeId = Number(id);
-
-  if (!Number.isInteger(tradeId) || tradeId < 1) {
-    return NextResponse.json({ error: 'Invalid trade ID' }, { status: 400 });
-  }
-
-  const b = await req.json();
-
-  if (!b.symbol || !b.tradeDate || !['LONG', 'SHORT'].includes(b.position)) {
-    return NextResponse.json(
-      { error: 'Date, symbol and position are required.' },
-      { status: 400 }
-    );
-  }
-
-  const [updated] = await db
-    .update(trades)
-    .set({
+  if (!await authorized()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!db) return NextResponse.json({ error: 'Database is not configured' }, { status: 503 });
+  const id = validId((await params).id);
+  if (!id) return NextResponse.json({ error: 'Invalid trade ID' }, { status: 400 });
+  try {
+    const b = await req.json();
+    if (!b.symbol || !b.tradeDate || !['LONG', 'SHORT'].includes(b.position)) {
+      return NextResponse.json({ error: 'Date, symbol and side are required.' }, { status: 400 });
+    }
+    const [updated] = await db.update(trades).set({
+      market: b.market === 'FOREX' ? 'FOREX' : 'CRYPTO',
       tradeDate: new Date(b.tradeDate),
       tag: b.tag || null,
-      symbol: String(b.symbol).toUpperCase(),
+      symbol: String(b.symbol).toUpperCase().trim(),
       session: b.session || null,
       move: b.move || null,
       position: b.position,
@@ -61,50 +41,32 @@ export async function PUT(req: NextRequest, { params }: Context) {
       rangeTime: b.rangeTime || null,
       breakoutType: b.breakoutType || null,
       rangeQuality: b.rangeQuality || null,
-      touches: b.touches === '' || b.touches == null
-        ? null
-        : Number(b.touches),
+      touches: b.touches === '' || b.touches == null ? null : Number(b.touches),
+      trendFollowing: b.trendFollowing || null,
+      reactionFrom: b.reactionFrom || null,
       emotions: Array.isArray(b.emotions) ? b.emotions : [],
       notes: b.notes || null,
-      updatedAt: new Date(),
-    })
-    .where(eq(trades.id, tradeId))
-    .returning();
-
-  if (!updated) {
-    return NextResponse.json({ error: 'Trade not found' }, { status: 404 });
+      updatedAt: new Date()
+    }).where(eq(trades.id, id)).returning();
+    if (!updated) return NextResponse.json({ error: 'Trade not found' }, { status: 404 });
+    return NextResponse.json(updated);
+  } catch (error) {
+    console.error('Trade update failed:', error);
+    return NextResponse.json({ error: 'Could not update trade. Check the database migration and entered values.' }, { status: 500 });
   }
-
-  return NextResponse.json(updated);
 }
 
 export async function DELETE(_req: NextRequest, { params }: Context) {
-  if (!await authorized()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!await authorized()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!db) return NextResponse.json({ error: 'Database is not configured' }, { status: 503 });
+  const id = validId((await params).id);
+  if (!id) return NextResponse.json({ error: 'Invalid trade ID' }, { status: 400 });
+  try {
+    const [deleted] = await db.delete(trades).where(eq(trades.id, id)).returning({ id: trades.id });
+    if (!deleted) return NextResponse.json({ error: 'Trade not found' }, { status: 404 });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error('Trade delete failed:', error);
+    return NextResponse.json({ error: 'Could not delete trade.' }, { status: 500 });
   }
-
-  if (!db) {
-    return NextResponse.json(
-      { error: 'Database is not configured' },
-      { status: 503 }
-    );
-  }
-
-  const { id } = await params;
-  const tradeId = Number(id);
-
-  if (!Number.isInteger(tradeId) || tradeId < 1) {
-    return NextResponse.json({ error: 'Invalid trade ID' }, { status: 400 });
-  }
-
-  const [deleted] = await db
-    .delete(trades)
-    .where(eq(trades.id, tradeId))
-    .returning({ id: trades.id });
-
-  if (!deleted) {
-    return NextResponse.json({ error: 'Trade not found' }, { status: 404 });
-  }
-
-  return NextResponse.json({ ok: true });
 }
