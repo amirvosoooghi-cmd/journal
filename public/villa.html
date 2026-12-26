@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>VOSOOGHI VILLA — The Green Estate</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#dce8df;font-family:'DM Sans',sans-serif}
+#scene{position:fixed;inset:0}canvas{display:block}
+.hud{position:fixed;z-index:2;color:#182b25;pointer-events:none}
+.brand{top:26px;left:30px}.brand b{font:800 17px Manrope;letter-spacing:3px}.brand small{display:block;margin-top:5px;font-size:9px;letter-spacing:2.4px;color:#63776c}
+.info{right:28px;top:26px;text-align:right;font-size:10px;letter-spacing:1.6px;color:#50675b}
+.panel{position:fixed;z-index:3;left:26px;bottom:24px;display:flex;gap:8px;pointer-events:auto}
+button{border:1px solid #ffffff99;background:#f5faf0cc;backdrop-filter:blur(16px);color:#1d3329;padding:11px 15px;border-radius:8px;font:600 10px 'DM Sans';letter-spacing:1px;cursor:pointer;box-shadow:0 6px 24px #203b2a18}
+button:hover{background:#fff}
+.hint{position:fixed;right:26px;bottom:27px;color:#344c40;font-size:10px;letter-spacing:1px;background:#f5faf0aa;padding:10px 13px;border-radius:7px;backdrop-filter:blur(12px)}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#dce8df;color:#1c3428;font:700 12px Manrope;letter-spacing:3px;z-index:10;transition:opacity .5s}
+@media(max-width:650px){.brand{top:17px;left:17px}.info{top:18px;right:16px;font-size:8px}.panel{left:12px;bottom:13px;gap:5px}button{padding:10px 11px;font-size:9px}.hint{right:12px;bottom:64px;font-size:8px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="scene"></div><div id="loading">VOSOOGHI VILLA · THE GREEN ESTATE</div>
+<div class="hud brand"><b>VOSOOGHI</b><small>THE GREEN ESTATE · 01</small></div>
+<div class="hud info">MAZANDARAN INSPIRED<br>PRIVATE RESIDENCE · 2026</div>
+<div class="panel"><button id="day">DAYLIGHT</button><button id="night">BLUE HOUR</button><button id="home">RESET VIEW</button></div>
+<div class="hint">DRAG TO ORBIT&nbsp; · &nbsp;SCROLL TO ZOOM</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const host=document.querySelector('#scene');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0xc9dcd4); scene.fog=new THREE.Fog(0xc9dcd4,95,220);
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,500);camera.position.set(76,62,88);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;host.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(-8,3,0);controls.enableDamping=true;controls.dampingFactor=.06;controls.maxPolarAngle=Math.PI*.48;controls.minDistance=22;controls.maxDistance=145;
+scene.add(new THREE.HemisphereLight(0xeaf7ff,0x61745a,2.0));
+const sun=new THREE.DirectionalLight(0xffedcf,3.2);sun.position.set(-38,65,28);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-90;sun.shadow.camera.right=90;sun.shadow.camera.top=90;sun.shadow.camera.bottom=-90;sun.shadow.bias=-.0002;scene.add(sun);
+const mat=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const naturalConcrete=mat(0xd7d5ca,.96), limestone=mat(0xbab9aa,.9), darkStone=mat(0x343936,.86), warmTimber=mat(0x8c5c3c,.78), hedgeMat=mat(0x315e3d,.95);
+const roadLine=mat(0xe4e1d3);const grass=mat(0x567d50),grass2=mat(0x6d925c),asphalt=mat(0x343b3b),curb=mat(0xc9c9b8),paver=mat(0xb9b8a7),white=mat(0xe8e8df),dark=mat(0x202827,.42),wood=mat(0x936342,.72),glass=new THREE.MeshPhysicalMaterial({color:0x9dc6c5,roughness:.12,metalness:.15,transparent:true,opacity:.43,transmission:.22}),water=new THREE.MeshPhysicalMaterial({color:0x3d9b9b,roughness:.13,metalness:.18,transparent:true,opacity:.82});
+function box(parent,x,y,z,sx,sy,sz,material,cast=true){let o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);o.position.set(x,y,z);o.castShadow=cast;o.receiveShadow=true;parent.add(o);return o}
+function cyl(parent,x,y,z,rt,rb,h,material,seg=8){let o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),material);o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o}
+function tree(x,z,scale=1,type=0){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ const trunk=mat(type===1?0x746047:0x69513b);cyl(g,0,2.1*scale,0,.22*scale,.34*scale,4.2*scale,trunk,7);
+ const leaves=[mat(0x315e43),mat(0x47764c),mat(0x668c55),mat(0x3e704c)];
+ if(type===0){for(let i=0;i<5;i++){let y=(3.4+i*.9)*scale,rad=(2.3-i*.36)*scale;cyl(g,0,y,0,0,rad,1.9*scale,leaves[i%4],7)}} 
+ else {for(let i=0;i<7;i++){let a=i*2.4,rr=(1.1+Math.random()*.7)*scale;let s=new THREE.Mesh(new THREE.IcosahedronGeometry((1.1+Math.random()*.5)*scale,1),leaves[i%4]);s.position.set(Math.cos(a)*rr,4.5*scale+(i%3)*.65*scale,Math.sin(a)*rr);s.castShadow=true;g.add(s)}}
+ return g;
+}
+function shrub(x,z,s=1,c=0x47794b){let o=new THREE.Mesh(new THREE.IcosahedronGeometry(s,1),mat(c));o.position.set(x,s*.55,z);o.scale.set(1,.8,1);o.castShadow=true;scene.add(o)}
+// estate ground
+box(scene,0,-.55,0,180,1,180,grass,false);
+// distant forest boundary
+for(let i=0;i<48;i++){let x=-85+i*3.6;tree(x,-82,1.4+(i%4)*.16,i%3===0?1:0);tree(x,82,1.25+(i%3)*.2,0)}
+for(let i=0;i<24;i++){let z=-75+i*6.4;tree(-84,z,1.35,1);tree(84,z,1.25,0)}
+// central residential avenue: the road runs between two rows of private villa plots
+box(scene,0,.06,0,11.5,.16,180,asphalt,false);
+for(let z=-85;z<=85;z+=13)box(scene,0,.16,z,.16,.025,4.2,roadLine,false);
+for(const x of [-5.95,5.95]){
+ box(scene,x,.17,0,.55,.34,180,curb,false);
+ box(scene,x+(x<0?-1.0:1.0),.12,0,1.35,.22,180,paver,false);
+}
+// small side access streets at the ends, not through the plots
+for(const z of [-78,78]){
+ box(scene,0,.05,z,155,.16,8,asphalt,false);
+ for(const side of [-1,1]){box(scene,0,.17,z+side*4.4,155,.3,.5,curb,false);box(scene,0,.12,z+side*5.2,155,.2,1.1,paver,false)}
+}
+// Four plots on each side of the avenue; the signature Vosooghi villa occupies the near-middle left plot
+const plots=[[-29,-50],[-29,-17],[-29,48],[29,-50],[29,-17],[29,16],[29,48]];
+function neighbor(x,z,idx){
+ const parcel=new THREE.Group();parcel.position.set(x,0,z);scene.add(parcel);
+ box(parcel,0,.035,0,24,.08,27,grass2,false);
+ const g=new THREE.Group();parcel.add(g);
+ const w=13.5+(idx%2)*1.8;
+ box(g,0,2.55,0,w,5.1,9.5,naturalConcrete);
+ box(g,0,5.18,-.45,w+1,.34,10.2,darkStone);
+ box(g,0,2.7,4.83,w*.72,3.8,.14,glass,false);
+ for(let xx of [-w*.34,0,w*.34])box(g,xx,2.7,4.98,.13,3.85,.18,dark,false);
+ box(g,-4,2.5,-4.83,4.5,3.6,.14,warmTimber,false);
+ // private driveway
+ box(parcel,0,.14,15,6,.2,7,paver,false);
+ for(let xx=-2;xx<=2;xx+=2)box(parcel,xx,.255,15,.035,.02,6.8,curb,false);
+ // trees planted in layers around each house to blend architecture into landscape
+ tree(-9,-8,1.15,idx%2);tree(9,-8,1.25,(idx+1)%2);
+ tree(-9,8,1.1,(idx+2)%2);tree(9,9,1.3,idx%2);
+ tree(0,-10,1.05,1);
+ for(let k=0;k<5;k++){shrub(-7+k*3.5,10,.7+(k%2)*.15,k%2?0x456f47:0x527e4e)}
+}
+plots.forEach((p,i)=>neighbor(p[0],p[1],i));
+// signature villa plot in foreground central, larger estate
+box(scene,-29,.06,25,34,.12,48,grass2,false);
+// entrance drive and garage court
+box(scene,-29,.15,49,14,.2,15,paver,false);
+for(let i=-3;i<=3;i++)box(scene,-29+i*1.7,.27,49,.035,.02,15,curb,false);
+// main villa masses
+const villa=new THREE.Group();villa.position.set(-29,0,22);villa.scale.set(1.16,1.12,1.16);scene.add(villa);
+// lower broad glass pavilion
+box(villa,0,2.2,0,25,4.4,13,naturalConcrete);
+box(villa,0,2.3,6.58,20.5,3.55,.13,glass,false);
+box(villa,-10.9,2.3,1.4,.16,3.5,9.7,dark);box(villa,10.9,2.3,1.4,.16,3.5,9.7,dark);
+box(villa,0,4.55,0,26,.35,14,darkStone);
+// upper offset cubic volumes
+box(villa,-4,7.1,-1.2,13,5.2,10.5,naturalConcrete);
+box(villa,5.5,7.4,-2.4,10.5,5.8,9.5,limestone);
+box(villa,-4,9.85,4.15,13.3,.24,.35,dark);box(villa,5.5,10.35,2.45,10.8,.24,.35,dark);
+// upper windows and black frames
+box(villa,-4,7.2,4.12,10.8,3.1,.12,glass,false);box(villa,5.5,7.55,2.42,8.5,3.5,.12,glass,false);
+for(let x of [-9,-4,1,2,5.5,9])box(villa,x,7.2,4.22,.11,3.2,.18,dark,false);
+// warm interior glow visible through glazing, with a few interior planes for depth
+const interiorGlow=new THREE.MeshStandardMaterial({color:0xffd49a,emissive:0xffa94f,emissiveIntensity:1.0,roughness:.65});
+box(villa,-4,6.95,3.91,8.8,2.5,.035,interiorGlow,false);
+box(villa,5.5,7.25,2.22,7.1,2.8,.035,interiorGlow,false);
+for(let x of [-7,0,4,8]){box(villa,x,6.9,3.82,.07,2.6,.08,dark,false)}
+
+// timber soffits and entrance portal
+box(villa,0,4.25,7.3,5.5,.22,1.7,warmTimber);box(villa,0,2.35,8.05,4.2,4.4,.2,warmTimber);
+box(villa,0,2.2,8.18,2.6,3.6,.12,glass,false);
+// pergola to right
+for(let x=8;x<=13;x+=1.25)box(villa,x,4.2,7,.13,.18,4,wood);
+for(let z=5;z<=9;z+=1)box(villa,10.5,4.3,z,5.2,.16,.13,wood);
+// roof details
+box(villa,-4,9.85,-1.2,13.5,.28,10.9,dark);box(villa,5.5,10.4,-2.4,11,.3,10,dark);
+// detailed infinity pool: stone coping, submerged tile floor, overflow edge and underwater lighting
+const poolShell=mat(0x777e78,.72),poolTile=mat(0x4c9290,.25,.12),poolCoping=mat(0xd4d0c2,.68);
+box(scene,-29.0,.22,7,26,.48,10.5,poolShell,false);
+box(scene,-29.0,.49,7,24.8,.12,9.3,poolTile,false);
+box(scene,-29.0,.59,7,24.25,.12,8.85,water,false);
+for(const x of [-12.75,12.75])box(scene,x,.56,7,.32,.32,10.6,poolCoping,false);
+box(scene,-29.0,.64,1.72,24.9,.2,.34,poolCoping,false);
+box(scene,-29.0,.38,1.5,24.5,.16,.22,mat(0x6f8982),false);
+for(let x=-10.5;x<=10.5;x+=1.5)for(let z=3.4;z<=10.6;z+=1.5){
+ const tile=new THREE.Mesh(new THREE.BoxGeometry(1.43,.012,1.43),poolTile);tile.position.set(x-29,.565,z);scene.add(tile);
+}
+const underwaterGlow=new THREE.MeshStandardMaterial({color:0xb8fff0,emissive:0x5de4d0,emissiveIntensity:2.2});
+for(const x of [-8,-2.7,2.7,8]){let light=new THREE.Mesh(new THREE.CircleGeometry(.28,16),underwaterGlow);light.position.set(x-29,.57,11.55);light.rotation.x=-Math.PI/2;scene.add(light)}
+// wide submerged entry steps at one end
+for(let i=0;i<4;i++)box(scene,-39.7,.26+i*.075,4.1+i*.7,2.2,.12,1.05,poolCoping,false);
+// stone deck with large-format joints
+box(scene,-29.0,.14,-.2,32,.18,4.8,limestone,false);box(scene,-29.0,.14,13.4,32,.18,4.2,limestone,false);
+for(let x=-14;x<=14;x+=3.2){box(scene,x,.245,-.2,.035,.015,4.7,curb,false);box(scene,x,.245,13.4,.035,.015,4.1,curb,false)}
+for(let x of [-13.2,13.2]){box(scene,x,.25,7,.65,.3,10.5,poolCoping,false);}
+// loungers and outdoor furniture
+function lounger(x,z,rot=0){let g=new THREE.Group();g.position.set(x,.35,z);g.rotation.y=rot;scene.add(g);box(g,0,0,0,1.2,.18,2.6,wood);let back=box(g,0,.5,-.65,1.2,.15,1.25,mat(0xe5dfcf));back.rotation.x=-.25}
+lounger(-38.0,1,.12);lounger(-20.0,1,-.12);
+cyl(scene,-35.0,.4,14,.9,.9,.5,dark,20);for(let x of [-6,-4])box(scene,x,.48,14,.12,.12,1.4,wood);
+for(let x of [-15,15]){tree(x,5,1.25,1);tree(x,17,1.1,0);shrub(x*.83,10,1.1,0x426f48)}
+// garden beds and paths
+for(let i=0;i<14;i++){let x=-18+i*2.7;shrub(x,18+(i%2)*1.5,.65, i%3===0?0x8e9b65:0x47784b)}
+// layered northern-garden planting: dense perimeter canopy and loose clusters between villas
+for(let i=0;i<16;i++){
+ const z=-68+i*9;
+ tree(-48+(i%3)*2,z,1.25+(i%4)*.13,i%3===0?1:0);
+ tree(48-(i%2)*2,z+3,1.2+(i%3)*.18,i%2);
+}
+const grove=[[-41,-44],[-40,-25],[-42,2],[-42,35],[-39,59],[ -17,-57],[-16,-35],[-15,5],[-16,43],[-14,63],
+ [16,-58],[17,-34],[16,-4],[17,28],[16,57],[40,-42],[41,-20],[41,7],[41,36],[40,60]];
+grove.forEach((p,i)=>tree(p[0],p[1],1.05+(i%4)*.2,i%3===0?1:0));
+// more trees in estate, varied
+const trees=[[-68,-65],[-60,-28],[-70,8],[-67,48],[-42,-30],[-38,18],[-16,-72],[12,-72],[43,-30],[69,-50],[68,12],[68,52],[-40,70],[-18,72],[42,72],[-42,-35],[42,-32]];
+trees.forEach((p,i)=>tree(p[0],p[1],1.15+(i%4)*.15,i%3===0?1:0));
+// streetlights
+const lampMat=mat(0x252f2c,.4),glow=new THREE.MeshStandardMaterial({color:0xffe6b2,emissive:0xffc96e,emissiveIntensity:1.4});
+for(let z=-70;z<=70;z+=28){for(let x of [-72,72]){cyl(scene,x,2.6,z,.09,.12,5.2,lampMat,8);box(scene,x,5.1,z,.8,.12,.25,lampMat);let l=new THREE.Mesh(new THREE.SphereGeometry(.18,8,8),glow);l.position.set(x,5,z);scene.add(l)}}
+// moving traffic on the clear central avenue
+const traffic=[];
+function car(x,z,color,speed,dir=1){
+ let g=new THREE.Group();g.position.set(x,.25,z);scene.add(g);
+ box(g,0,.55,0,2.2,.65,4.4,mat(color,.35,.15));
+ box(g,0,1.05,-.2,1.75,.65,2.2,glass,false);
+ box(g,0,.55,2.22,1.4,.18,.12,glow,false);
+ box(g,0,.55,-2.22,1.4,.18,.12,mat(0xb83f32),false);
+ for(let xx of [-.9,.9])for(let zz of [-1.4,1.4])cyl(g,xx,.28,zz,.42,.42,.22,dark,12).rotation.z=Math.PI/2;
+ traffic.push({group:g,speed,dir});
+}
+car(-2.5,-52,0x344c53,8,1);
+car(2.5,12,0x8d9990,6,-1);
+car(-2.5,68,0x6b5144,7,1);
+// environment
+const sky=new THREE.Mesh(new THREE.SphereGeometry(300,24,16),new THREE.MeshBasicMaterial({color:0xc9dcd4,side:THREE.BackSide}));scene.add(sky);
+function setMode(night){let c=night?0x172b32:0xc9dcd4;scene.background.setHex(c);scene.fog.color.setHex(c);sun.intensity=night?.72:3.2;sun.color.setHex(night?0x9bb7df:0xffedcf);scene.traverse(o=>{if(o.material&&o.material.emissive)o.material.emissiveIntensity=night?2.3:1.4});renderer.toneMappingExposure=night?.85:1.05}
+document.querySelector('#day').onclick=()=>setMode(false);document.querySelector('#night').onclick=()=>setMode(true);document.querySelector('#home').onclick=()=>{camera.position.set(76,62,88);controls.target.set(-8,3,0);controls.update()};
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
+ for(const v of traffic){v.group.position.z+=v.speed*v.dir*dt;if(v.group.position.z>88)v.group.position.z=-88;if(v.group.position.z< -88)v.group.position.z=88;}
+ controls.update();renderer.render(scene,camera)}animate();
+setTimeout(()=>{let l=document.querySelector('#loading');l.style.opacity=0;setTimeout(()=>l.remove(),600)},900);
+</script></body></html>
